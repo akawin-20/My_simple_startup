@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AutoWork — Interactive MVP Prototype</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['"IBM Plex Sans Thai"', 'system-ui', 'sans-serif'] },
+          colors: {
+            canvas: '#F8FAFC',
+            surface: '#FFFFFF',
+            subtle: '#E2E8F0',
+            ink: '#0F172A',
+            muted: '#475569',
+            brand: '#2563EB',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'IBM Plex Sans Thai', system-ui, sans-serif; background: #F8FAFC; color: #0F172A; }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .fade-in { animation: fadeIn .18s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    .toast { transition: all .22s ease; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col md:flex-row">
+
+  <!-- Toast -->
+  <div id="toast" class="fixed top-4 right-4 z-50 hidden bg-ink text-white text-sm px-4 py-2.5 rounded-lg shadow-lg toast"></div>
+
+  <!-- Sidebar (Desktop) -->
+  <aside id="sidebar" class="hidden md:flex md:flex-col md:w-60 bg-white border-r border-subtle p-5 gap-5 shrink-0 min-h-screen sticky top-0 h-screen">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-brand text-white font-bold flex items-center justify-center">A</div>
+      <div>
+        <div class="font-bold text-base leading-tight">AutoWork</div>
+        <div class="text-[11px] text-slate-400">Interactive Prototype</div>
+      </div>
+    </div>
+
+    <button onclick="createNewSummary()" class="w-full bg-brand hover:bg-blue-700 text-white text-sm font-medium py-2.5 px-3 rounded-lg transition">
+      + สร้างใบสรุปใหม่
+    </button>
+
+    <nav class="flex flex-col gap-1" id="desktopNav"></nav>
+
+    <div class="mt-auto pt-4 border-t border-subtle space-y-2">
+      <button onclick="navigate('client')" class="w-full text-left text-xs font-medium text-brand bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-lg transition">
+        👁 เปิดดูหน้าลูกค้า /p/x9k2
+      </button>
+      <div class="text-xs text-slate-500 px-1 pt-1">
+        <div class="font-medium text-ink">คุณเอ • Studio A</div>
+        <div>ตั้งค่าบัญชี / PDPA</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="flex-1 min-w-0 pb-20 md:pb-8">
+    <div id="app" class="p-4 md:p-8 max-w-6xl mx-auto"></div>
+  </main>
+
+  <!-- Mobile Bottom Nav -->
+  <nav id="mobileNav" class="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-subtle flex items-center justify-around py-2 px-1 z-40"></nav>
+
+  <!-- Approval Confirmation Modal -->
+  <div id="approveModal" class="fixed inset-0 bg-slate-900/40 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl fade-in">
+      <h3 class="text-lg font-semibold">ยืนยันอนุมัติใบสรุปงาน</h3>
+      <div id="approveModalBody" class="bg-canvas border border-subtle rounded-xl p-4 text-sm space-y-1.5"></div>
+      <label class="flex items-start gap-2 text-sm text-muted cursor-pointer">
+        <input type="checkbox" id="approveCheck" class="mt-1 accent-brand" />
+        <span>ฉันได้ตรวจสอบขอบเขตงาน ราคา และกำหนดส่งเรียบร้อยแล้ว</span>
+      </label>
+      <div class="flex gap-2 pt-2">
+        <button onclick="closeApproveModal()" class="flex-1 py-2.5 px-4 rounded-lg border border-slate-300 text-sm font-medium hover:bg-slate-50">ยกเลิก</button>
+        <button onclick="confirmApproval()" class="flex-1 py-2.5 px-4 rounded-lg bg-green-600 hover:bg-green-700 text-white text-sm font-medium">✓ ยืนยันอนุมัติ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Revision Modal -->
+  <div id="revisionModal" class="fixed inset-0 bg-slate-900/40 z-50 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl fade-in">
+      <h3 class="text-lg font-semibold">ขอปรับแก้รายละเอียดงาน</h3>
+      <textarea id="revisionNote" rows="3" placeholder="ระบุสิ่งที่ต้องการให้ปรับแก้..." class="w-full border border-slate-300 rounded-lg p-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand/30"></textarea>
+      <div class="flex gap-2">
+        <button onclick="closeRevisionModal()" class="flex-1 py-2.5 rounded-lg border border-slate-300 text-sm font-medium">ยกเลิก</button>
+        <button onclick="confirmRevision()" class="flex-1 py-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-medium">ส่งคำขอปรับแก้</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+// =========================================================
+// State (Single Source of Truth Demo)
+// =========================================================
+const state = {
+  route: 'dashboard',
+  selectedSummaryId: 12,
+  plannerView: 'calendar', // calendar | kanban
+  summaries: [
+    {
+      id: 12,
+      token: 'x9k2m7p',
+      title: 'ออกแบบเมนูร้านกาแฟ',
+      clientName: 'ร้านกาแฟ A (คุณมิ้นท์)',
+      amount: 8500,
+      dueDate: '2027-01-10',
+      dueLabel: '10 มกราคม 2027',
+      status: 'sent', // draft | sent | approved | revision
+      scope: '• ออกแบบหน้าปกและเมนู 8 หน้า (ไฟล์ A3)\n• ส่งมอบไฟล์ PDF พร้อมพิมพ์ + ไฟล์ต้นฉบับ\n• แก้ไขฟรีได้ไม่เกิน 2 รอบ',
+      terms: 'มัดจำ 50% เมื่อกดยืนยันอนุมัติงาน และชำระส่วนที่เหลือวันส่งมอบ',
+      messages: [
+        { role: 'client', author: 'คุณมิ้นท์ (ลูกค้า)', time: '10:15', text: 'ขอปรับขนาดไฟล์เป็น A3 นะคะ จะได้นำไปพิมพ์ติดผนังร้านด้วย' },
+        { role: 'owner', author: 'คุณเอ (เจ้าของงาน)', time: '10:20', text: 'ได้เลยครับ ผมเพิ่มขนาด A3 เข้าไปในขอบเขตงานเรียบร้อยแล้วครับ' },
+      ]
+    },
+    {
+      id: 15,
+      token: 'b4t8q1z',
+      title: 'ตัดต่อคลิปแคมเปญ',
+      clientName: 'แบรนด์ B',
+      amount: 12000,
+      dueDate: '2027-01-12',
+      dueLabel: '12 มกราคม 2027',
+      status: 'revision',
+      scope: '• ตัดต่อคลิปสั้น 9:16 จำนวน 3 คลิป\n• ใส่ซับไตเติลภาษาไทยและเพลงลิขสิทธิ์\n• แก้ไขได้ 2 รอบ',
+      terms: 'ชำระ 50% ก่อนเริ่มงาน และ 50% เมื่อส่งมอบไฟล์ Final',
+      messages: [
+        { role: 'client', author: 'แบรนด์ B', time: '09:40', text: 'รบกวนปรับโทนสีคลิปที่ 2 ให้สว่างขึ้นอีกนิดครับ' }
+      ]
+    },
+    {
+      id: 18,
+      token: 'w2c9v5n',
+      title: 'เว็บไซต์ Landing Page',
+      clientName: 'บริษัท D',
+      amount: 25000,
+      dueDate: '2027-01-20',
+      dueLabel: '20 มกราคม 2027',
+      status: 'approved',
+      scope: '• ออกแบบและพัฒนาหน้า Landing Page รองรับมือถือ\n• ฟอร์มรับ Leads และเชื่อม Google Analytics\n• ดูแลหลังเปิดใช้งาน 14 วัน',
+      terms: 'มัดจำ 50% เมื่ออนุมัติ และ 50% เมื่อขึ้นระบบจริง',
+      messages: [
+        { role: 'client', author: 'บริษัท D', time: 'เมื่อวาน', text: 'ยืนยันอนุมัติงานแล้วครับ เริ่มได้เลย' }
+      ]
+    }
+  ],
+  tasks: [
+    { id: 1, summaryId: 12, day: 'จ. 4 ม.ค.', title: 'ออกแบบปกเมนูร้าน A', duration: '2 ชม.', priority: 'high', status: 'todo' },
+    { id: 2, summaryId: null, day: 'จ. 4 ม.ค.', title: 'สรุปบรีฟลูกค้าใหม่', duration: '1.5 ชม.', priority: 'normal', status: 'todo' },
+    { id: 3, summaryId: 15, day: 'อ. 5 ม.ค.', title: 'ตัดต่อคลิปแคมเปญ B', duration: '3 ชม.', priority: 'medium', status: 'doing' },
+    { id: 4, summaryId: 18, day: 'พฤ. 7 ม.ค.', title: 'ออกแบบหน้าแรก เว็บ D', duration: '2 ชม.', priority: 'medium', status: 'doing' },
+  ],
+  transactions: [
+    { id: 1, desc: 'เว็บไซต์ Landing Page • บริษัท D', source: 'จากใบสรุป #18', type: 'income', amount: 25000 },
+    { id: 2, desc: 'งานถ่ายภาพสินค้า • ร้าน C', source: 'sales-jan.csv', type: 'income', amount: 17000 },
+    { id: 3, desc: 'ค่าโฆษณา Facebook Ads', source: 'sales-jan.csv', type: 'expense', amount: 6400 },
+    { id: 4, desc: 'ค่าซอฟต์แวร์ & Hosting', source: 'sales-jan.csv', type: 'expense', amount: 4800 },
+  ],
+  uploadedFiles: ['sales-jan.csv'],
+};
+
+const statusMeta = {
+  draft:    { label: 'ฉบับร่าง',        cls: 'bg-slate-100 text-slate-600' },
+  sent:     { label: 'รอลูกค้ายืนยัน',   cls: 'bg-amber-50 text-amber-700' },
+  approved: { label: 'อนุมัติแล้ว',      cls: 'bg-green-50 text-green-700' },
+  revision: { label: 'ขอปรับแก้',       cls: 'bg-red-50 text-red-700' },
+};
+
+const prioMeta = {
+  urgent: { label: 'ด่วน',  cls: 'bg-red-50 text-red-700',   rank: 1 },
+  high:   { label: 'สูง',   cls: 'bg-red-50 text-red-700',   rank: 2 },
+  medium: { label: 'กลาง',  cls: 'bg-amber-50 text-amber-700', rank: 3 },
+  normal: { label: 'ปกติ',  cls: 'bg-blue-50 text-blue-700', rank: 4 },
+};
+
+const fmt = (n) => '฿' + Number(n || 0).toLocaleString('th-TH');
+const currentSummary = () => state.summaries.find(s => s.id === state.selectedSummaryId) || state.summaries[0];
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+}
+
+function navigate(route, summaryId) {
+  state.route = route;
+  if (summaryId) state.selectedSummaryId = summaryId;
+  render();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function createNewSummary() {
+  const newId = Math.max(...state.summaries.map(s => s.id)) + 1;
+  state.summaries.unshift({
+    id: newId,
+    token: 't' + Math.random().toString(36).slice(2, 8),
+    title: 'ใบสรุปงานใหม่ #' + newId,
+    clientName: 'ลูกค้าใหม่',
+    amount: 5000,
+    dueDate: '2027-01-25',
+    dueLabel: '25 มกราคม 2027',
+    status: 'draft',
+    scope: '• รายละเอียดชิ้นงานที่ 1\n• จำนวนรอบแก้ไขฟรี 2 รอบ',
+    terms: 'มัดจำ 50% เมื่ออนุมัติงาน',
+    messages: []
+  });
+  state.selectedSummaryId = newId;
+  state.route = 'summary';
+  render();
+  toast('สร้างใบสรุปฉบับร่าง #' + newId + ' แล้ว');
+}
+
+// =========================================================
+// Render Navigation
+// =========================================================
+function renderNav() {
+  const items = [
+    { id: 'dashboard', label: 'Dashboard', icon: '⌂' },
+    { id: 'summary',   label: 'ใบสรุป & แชท', icon: '✎' },
+    { id: 'planner',   label: 'Auto-Planner', icon: '▦' },
+    { id: 'analytics', label: 'วิเคราะห์การเงิน', icon: '◔' },
+  ];
+  document.getElementById('desktopNav').innerHTML = items.map(it => {
+    const active = state.route === it.id;
+    return `<button onclick="navigate('${it.id}')" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm transition ${active ? 'bg-blue-50 text-brand font-semibold' : 'text-muted hover:bg-slate-50'}">
+      <span class="w-4 text-center">${it.icon}</span>
+      <span>${it.label}</span>
+    </button>`;
+  }).join('');
+
+  document.getElementById('mobileNav').innerHTML = [
+    ...items,
+    { id: 'client', label: 'หน้าลูกค้า', icon: '👁' }
+  ].map(it => {
+    const active = state.route === it.id;
+    return `<button onclick="navigate('${it.id}')" class="flex flex-col items-center gap-0.5 px-2 py-1 text-[11px] ${active ? 'text-brand font-semibold' : 'text-slate-500'}">
+      <span class="text-base leading-none">${it.icon}</span>
+      <span>${it.label.split(' ')[0]}</span>
+    </button>`;
+  }).join('');
+}
+
+// =========================================================
+// View 1: Dashboard
+// =========================================================
+function viewDashboard() {
+  const pendingDeals = state.summaries.filter(s => s.status === 'sent' || s.status === 'revision');
+  const pendingAmount = pendingDeals.reduce((a, b) => a + b.amount, 0);
+  const incomeTotal = state.transactions.filter(t => t.type === 'income').reduce((a, b) => a + b.amount, 0);
+  const urgentCount = state.tasks.filter(t => t.priority === 'urgent' || t.priority === 'high').length;
+
+  return `
+  <div class="space-y-6 fade-in">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-2xl font-semibold">สวัสดี, คุณเอ</h1>
+        <p class="text-sm text-slate-500">วันศุกร์ที่ 1 มกราคม 2027 • ข้อมูลเชื่อมอัตโนมัติจากทั้ง 3 โมดูล (Single Source of Truth)</p>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="navigate('client')" class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm font-medium hover:bg-slate-50">👁 ทดลองเป็นลูกค้ากดอนุมัติ</button>
+        <button onclick="createNewSummary()" class="px-4 py-2 rounded-lg bg-brand text-white text-sm font-medium hover:bg-blue-700">+ สร้างใบสรุป</button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div class="bg-white border border-subtle rounded-xl p-5">
+        <div class="text-xs font-medium text-slate-500">งานด่วน/สำคัญ</div>
+        <div class="text-3xl font-bold mt-1 tabular">${urgentCount} งาน</div>
+        <div class="text-xs font-medium text-amber-600 mt-1">ครบกำหนดภายใน 48 ชม.</div>
+      </div>
+      <div class="bg-white border border-subtle rounded-xl p-5">
+        <div class="text-xs font-medium text-slate-500">รอลูกค้ายืนยัน / ปรับแก้</div>
+        <div class="text-3xl font-bold mt-1 tabular">${pendingDeals.length} ดีล</div>
+        <div class="text-xs font-medium text-brand mt-1 tabular">มูลค่ารวม ${fmt(pendingAmount)}</div>
+      </div>
+      <div class="bg-white border border-subtle rounded-xl p-5">
+        <div class="text-xs font-medium text-slate-500">รายรับเดือนนี้</div>
+        <div class="text-3xl font-bold mt-1 tabular">${fmt(incomeTotal)}</div>
+        <div class="text-xs font-medium text-green-600 mt-1">+18% จากเดือนก่อน</div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <div class="lg:col-span-2 bg-white border border-subtle rounded-xl p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-semibold text-base">ดีลที่ต้องติดตาม (ล่าสุด)</h2>
+          <span class="text-xs text-slate-400">คลิกเพื่อเปิดแก้ไข/แชท</span>
+        </div>
+        <div class="space-y-2.5">
+          ${state.summaries.map(s => {
+            const st = statusMeta[s.status];
+            return `<button onclick="navigate('summary', ${s.id})" class="w-full text-left flex items-center justify-between gap-3 bg-canvas hover:bg-blue-50/50 border border-subtle rounded-xl p-3.5 transition">
+              <div class="min-w-0">
+                <div class="font-medium text-sm truncate">${s.title} • ${s.clientName}</div>
+                <div class="text-xs text-slate-500 mt-0.5 tabular">${fmt(s.amount)} • กำหนดส่ง ${s.dueLabel} • ${s.messages.length} ข้อความ</div>
+              </div>
+              <span class="shrink-0 text-xs font-medium px-2.5 py-1 rounded-full ${st.cls}">${st.label}</span>
+            </button>`;
+          }).join('')}
+        </div>
+      </div>
+
+      <div class="bg-white border border-subtle rounded-xl p-5 space-y-3">
+        <h2 class="font-semibold text-base">งานถัดไป (Auto-Planner)</h2>
+        <div class="space-y-2.5">
+          ${state.tasks.slice(0, 4).map(t => {
+            const pm = prioMeta[t.priority];
+            return `<div class="bg-canvas border border-subtle rounded-xl p-3 space-y-1">
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] font-medium px-2 py-0.5 rounded-full ${pm.cls}">${pm.label}</span>
+                <span class="text-xs text-slate-500">${t.day} • ${t.duration}</span>
+              </div>
+              <div class="text-sm font-medium">${t.title}</div>
+            </div>`;
+          }).join('')}
+        </div>
+        <button onclick="navigate('planner')" class="text-sm font-medium text-brand hover:underline">ดูปฏิทินทั้งหมด →</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+// =========================================================
+// View 2: Summary Editor & Realtime Chat
+// =========================================================
+function viewSummary() {
+  const s = currentSummary();
+  const st = statusMeta[s.status];
+  return `
+  <div class="space-y-4 fade-in">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <button onclick="navigate('dashboard')" class="text-xs font-medium text-slate-500 hover:text-ink">← กลับไปหน้า Dashboard</button>
+        <div class="flex flex-wrap items-center gap-2.5 mt-0.5">
+          <h1 class="text-xl md:text-2xl font-semibold">${s.title}</h1>
+          <span class="text-xs font-medium px-2.5 py-1 rounded-full ${st.cls}">${st.label}</span>
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="copyShareLink('${s.token}')" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium hover:bg-slate-50">คัดลอกลิงก์ /p/${s.token}</button>
+        <button onclick="navigate('client', ${s.id})" class="px-3.5 py-2 rounded-lg bg-brand text-white text-xs font-medium hover:bg-blue-700">👁 พรีวิวหน้าลูกค้า</button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <div class="lg:col-span-2 bg-white border border-subtle rounded-xl p-5 space-y-4">
+        <div class="flex flex-wrap gap-2">
+          <button onclick="applyTemplate('freelance')" class="text-xs font-medium px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200">Template: ฟรีแลนซ์</button>
+          <button onclick="applyTemplate('shop')" class="text-xs font-medium px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200">Template: ร้านค้า</button>
+          <button onclick="aiPolish()" class="text-xs font-medium px-3 py-1.5 rounded-full bg-blue-50 text-brand hover:bg-blue-100">✨ ให้ AI จัดข้อความ</button>
+        </div>
+
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs font-medium text-muted mb-1">ชื่องาน / โปรเจกต์</label>
+            <input id="edTitle" value="${s.title}" oninput="updateField('title', this.value)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-canvas" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-muted mb-1">ชื่อลูกค้า</label>
+            <input id="edClient" value="${s.clientName}" oninput="updateField('clientName', this.value)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-canvas" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-muted mb-1">กำหนดส่งงาน</label>
+              <input value="${s.dueLabel}" oninput="updateField('dueLabel', this.value)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-canvas" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-muted mb-1">ยอดรวมสุทธิ (บาท)</label>
+              <input type="number" value="${s.amount}" oninput="updateField('amount', Number(this.value))" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-canvas tabular" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-muted mb-1">ขอบเขตงาน (Scope)</label>
+            <textarea id="edScope" rows="4" oninput="updateField('scope', this.value)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-canvas leading-relaxed">${s.scope}</textarea>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-muted mb-1">เงื่อนไขการชำระ</label>
+            <input value="${s.terms}" oninput="updateField('terms', this.value)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-canvas" />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-subtle">
+          <span class="text-xs text-slate-500">🔒 ลิงก์หมดอายุใน 14 วัน • รองรับรหัสผ่านเสริม</span>
+          <div class="flex gap-2">
+            <button onclick="setSummaryStatus('draft')" class="px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-medium hover:bg-slate-50">บันทึกฉบับร่าง</button>
+            <button onclick="setSummaryStatus('sent')" class="px-4 py-2 rounded-lg bg-brand text-white text-xs font-medium hover:bg-blue-700">ส่งให้ลูกค้าดู</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Realtime Chat -->
+      <div class="bg-white border border-subtle rounded-xl p-5 flex flex-col h-[540px]">
+        <div class="flex items-center justify-between pb-3 border-b border-subtle">
+          <h2 class="font-semibold text-sm">แชทกับลูกค้า</h2>
+          <span class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-green-50 text-green-700">Realtime</span>
+        </div>
+        <div class="flex-1 overflow-y-auto py-3 space-y-2.5" id="ownerChatList">
+          ${s.messages.length === 0 ? `<div class="text-xs text-slate-400 text-center py-8">ยังไม่มีข้อความ เริ่มทักลูกค้าได้เลย</div>` : s.messages.map(m => `
+            <div class="rounded-xl p-3 text-sm ${m.role === 'owner' ? 'bg-blue-50 ml-4' : 'bg-slate-100 mr-4'}">
+              <div class="text-[11px] font-medium ${m.role === 'owner' ? 'text-brand' : 'text-slate-500'} mb-0.5">${m.author} • ${m.time}</div>
+              <div class="text-ink leading-relaxed break-words">${m.text}</div>
+            </div>
+          `).join('')}
+        </div>
+        <form onsubmit="sendMessage(event, 'owner')" class="flex gap-2 pt-3 border-t border-subtle">
+          <input id="ownerChatInput" placeholder="พิมพ์ข้อความถึงลูกค้า..." class="flex-1 min-w-0 border border-slate-300 rounded-lg px-3 py-2 text-sm bg-canvas focus:outline-none focus:ring-2 focus:ring-brand/30" />
+          <button class="px-4 py-2 rounded-lg bg-brand text-white text-sm font-medium shrink-0">ส่ง</button>
+        </form>
+      </div>
+    </div>
+  </div>`;
+}
+
+// =========================================================
+// View 3: Client Portal /p/[token] (No Login Mobile View)
+// =========================================================
+function viewClient() {
+  const s = currentSummary();
+  const st = statusMeta[s.status];
+  return `
+  <div class="flex flex-col items-center gap-4 fade-in">
+    <div class="w-full max-w-[420px] flex items-center justify-between text-xs text-slate-500 bg-white border border-subtle rounded-lg px-3 py-2">
+      <span>มุมมองลูกค้า (ไม่ต้องล็อกอิน): <code>/p/${s.token}</code></span>
+      <button onclick="navigate('summary', ${s.id})" class="text-brand font-medium hover:underline">กลับไปฝั่งเจ้าของงาน</button>
+    </div>
+
+    <div class="w-full max-w-[420px] bg-canvas border-[6px] border-slate-800 rounded-[28px] overflow-hidden shadow-xl flex flex-col min-h-[680px]">
+      <!-- Clean Client Header -->
+      <div class="bg-white border-b border-subtle px-5 py-3.5 flex items-center justify-between">
+        <span class="font-bold text-sm">Studio A</span>
+        <span class="text-xs font-medium px-2.5 py-1 rounded-full ${st.cls}">${st.label}</span>
+      </div>
+
+      <div class="flex-1 p-4 space-y-4 overflow-y-auto">
+        ${s.status === 'approved' ? `<div class="bg-green-50 border border-green-200 text-green-800 text-xs rounded-xl p-3 font-medium">✓ คุณยืนยันอนุมัติงานนี้เรียบร้อยแล้ว ระบบได้ส่งงานเข้าตารางและอัปเดตยอดรอเก็บอัตโนมัติ</div>` : ''}
+        ${s.status === 'revision' ? `<div class="bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl p-3 font-medium">ส่งคำขอปรับแก้แล้ว รอเจ้าของงานอัปเดตรายละเอียด</div>` : ''}
+
+        <div class="bg-white border border-subtle rounded-xl p-4 space-y-3">
+          <div>
+            <div class="text-xs font-medium text-brand">ใบสรุปงาน</div>
+            <h2 class="text-lg font-semibold mt-0.5">${s.title}</h2>
+            <div class="text-xs text-slate-500 mt-0.5">สำหรับ: ${s.clientName} • กำหนดส่ง: ${s.dueLabel}</div>
+          </div>
+          <hr class="border-subtle" />
+          <div>
+            <div class="text-xs font-semibold mb-1">ขอบเขตงาน (Scope)</div>
+            <div class="text-sm text-slate-700 whitespace-pre-line leading-relaxed">${s.scope}</div>
+          </div>
+          <div class="bg-canvas border border-subtle rounded-lg p-3.5 flex items-center justify-between">
+            <span class="text-xs font-medium text-muted">ยอดรวมสุทธิ</span>
+            <span class="text-xl font-bold tabular">${fmt(s.amount)}</span>
+          </div>
+          <div class="text-xs text-slate-500">เงื่อนไข: ${s.terms}</div>
+        </div>
+
+        <div class="bg-white border border-subtle rounded-xl p-4 space-y-2.5">
+          <div class="text-xs font-semibold">💬 แชท / สอบถามเพิ่มเติม</div>
+          <div class="space-y-2 max-h-48 overflow-y-auto">
+            ${s.messages.map(m => `
+              <div class="rounded-lg p-2.5 text-xs ${m.role === 'owner' ? 'bg-blue-50' : 'bg-slate-100'}">
+                <span class="font-medium ${m.role === 'owner' ? 'text-brand' : 'text-slate-600'}">${m.role === 'owner' ? 'Studio A' : 'คุณ'}:</span>
+                <span>${m.text}</span>
+              </div>
+            `).join('')}
+          </div>
+          <form onsubmit="sendMessage(event, 'client')" class="flex gap-2">
+            <input id="clientChatInput" placeholder="พิมพ์ข้อความ..." class="flex-1 min-w-0 border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-canvas" />
+            <button class="px-3 py-1.5 text-xs font-semibold text-brand">ส่ง</button>
+          </form>
+        </div>
+      </div>
+
+      ${s.status !== 'approved' ? `
+      <div class="bg-white border-t border-subtle p-3.5 flex gap-2.5">
+        <button onclick="openRevisionModal()" class="flex-1 py-2.5 rounded-lg border border-slate-300 text-xs font-medium hover:bg-slate-50">ขอปรับแก้</button>
+        <button onclick="openApproveModal()" class="flex-1 py-2.5 rounded-lg bg-brand hover:bg-blue-700 text-white text-xs font-medium">✓ ยืนยันอนุมัติงาน</button>
+      </div>` : ''}
+    </div>
+  </div>`;
+}
+
+// =========================================================
+// View 4: Auto-Planner
+// =========================================================
+function viewPlanner() {
+  const days = ['จ. 4 ม.ค.', 'อ. 5 ม.ค.', 'พ. 6 ม.ค.', 'พฤ. 7 ม.ค.'];
+  const cols = [
+    { id: 'todo', label: 'รอดำเนินการ' },
+    { id: 'doing', label: 'กำลังทำ' },
+    { id: 'done', label: 'เสร็จแล้ว' },
+  ];
+
+  const renderTaskCard = (t) => {
+    const pm = prioMeta[t.priority];
+    return `<div class="bg-canvas border border-subtle rounded-xl p-3 space-y-1.5">
+      <div class="flex items-center justify-between">
+        <span class="text-[11px] font-medium px-2 py-0.5 rounded-full ${pm.cls}">${pm.label}</span>
+        <span class="text-[11px] text-slate-500">${t.duration}</span>
+      </div>
+      <div class="text-sm font-medium">${t.title}</div>
+      <div class="flex items-center justify-between pt-1">
+        ${t.summaryId ? `<button onclick="navigate('summary', ${t.summaryId})" class="text-[11px] font-medium text-brand hover:underline">🔗 สรุป #${t.summaryId}</button>` : `<span class="text-[11px] text-slate-400">เพิ่มเอง</span>`}
+        <button onclick="cycleTaskStatus(${t.id})" class="text-[11px] text-slate-500 hover:text-ink">เลื่อนสถานะ →</button>
+      </div>
+    </div>`;
+  };
+
+  return `
+  <div class="space-y-5 fade-in">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-2xl font-semibold">Auto-Planner</h1>
+        <p class="text-sm text-slate-500">งานจากใบสรุปที่ลูกค้าอนุมัติจะเด้งเข้ามาที่นี่อัตโนมัติ</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="addUrgentTask()" class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-medium hover:bg-slate-50">+ แทรกงานด่วน</button>
+        <button onclick="autoReschedule()" class="px-4 py-2 rounded-lg bg-brand text-white text-xs font-medium hover:bg-blue-700">⚡ จัดตารางใหม่อัตโนมัติ</button>
+      </div>
+    </div>
+
+    <div class="flex gap-2">
+      <button onclick="state.plannerView='calendar';render()" class="text-xs font-medium px-3 py-1.5 rounded-full ${state.plannerView==='calendar' ? 'bg-blue-50 text-brand' : 'bg-slate-100 text-muted'}">ปฏิทินรายสัปดาห์</button>
+      <button onclick="state.plannerView='kanban';render()" class="text-xs font-medium px-3 py-1.5 rounded-full ${state.plannerView==='kanban' ? 'bg-blue-50 text-brand' : 'bg-slate-100 text-muted'}">บอร์ด Kanban</button>
+    </div>
+
+    ${state.plannerView === 'calendar' ? `
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        ${days.map(d => {
+          const list = state.tasks.filter(t => t.day === d);
+          return `<div class="bg-white border border-subtle rounded-xl p-3.5 space-y-2.5 min-h-[280px]">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold text-sm">${d}</span>
+              <span class="text-xs text-slate-400">${list.length} งาน</span>
+            </div>
+            ${list.length ? list.map(renderTaskCard).join('') : `<div class="border border-dashed border-subtle rounded-xl p-6 text-center text-xs text-slate-400">วันว่าง</div>`}
+          </div>`;
+        }).join('')}
+      </div>
+    ` : `
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        ${cols.map(c => {
+          const list = state.tasks.filter(t => t.status === c.id);
+          return `<div class="bg-white border border-subtle rounded-xl p-4 space-y-2.5 min-h-[280px]">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold text-sm">${c.label}</span>
+              <span class="text-xs text-slate-400">${list.length}</span>
+            </div>
+            ${list.map(renderTaskCard).join('')}
+          </div>`;
+        }).join('')}
+      </div>
+    `}
+  </div>`;
+}
+
+// =========================================================
+// View 5: Analytics & Finance
+// =========================================================
+function viewAnalytics() {
+  const income = state.transactions.filter(t => t.type === 'income').reduce((a, b) => a + b.amount, 0);
+  const pending = state.transactions.filter(t => t.type === 'pending').reduce((a, b) => a + b.amount, 0);
+  const expense = state.transactions.filter(t => t.type === 'expense').reduce((a, b) => a + b.amount, 0);
+  const profit = income - expense;
+
+  const bars = [
+    { m: 'ต.ค.', rev: 28000, exp: 12000 },
+    { m: 'พ.ย.', rev: 34000, exp: 14500 },
+    { m: 'ธ.ค.', rev: 35600, exp: 16200 },
+    { m: 'ม.ค.', rev: income, exp: expense },
+  ];
+  const maxVal = Math.max(...bars.map(b => b.rev), 10000);
+
+  return `
+  <div class="space-y-5 fade-in">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-2xl font-semibold">วิเคราะห์ยอดขาย & การเงิน</h1>
+        <p class="text-sm text-slate-500">รวมยอดจากใบสรุปงานและไฟล์ Excel/CSV โดยไม่ต้องเขียนสูตร</p>
+      </div>
+      <label class="px-4 py-2 rounded-lg bg-brand text-white text-xs font-medium hover:bg-blue-700 cursor-pointer">
+        + นำเข้า CSV จริง
+        <input type="file" accept=".csv" class="hidden" onchange="handleCsvUpload(event)" />
+      </label>
+    </div>
+
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white border border-subtle rounded-xl p-4">
+        <div class="text-xs text-slate-500">รายรับรวม</div>
+        <div class="text-2xl font-bold text-green-600 tabular mt-1">${fmt(income)}</div>
+      </div>
+      <div class="bg-white border border-subtle rounded-xl p-4">
+        <div class="text-xs text-slate-500">รอเก็บเงิน</div>
+        <div class="text-2xl font-bold text-amber-600 tabular mt-1">${fmt(pending)}</div>
+      </div>
+      <div class="bg-white border border-subtle rounded-xl p-4">
+        <div class="text-xs text-slate-500">รายจ่ายรวม</div>
+        <div class="text-2xl font-bold text-red-600 tabular mt-1">${fmt(expense)}</div>
+      </div>
+      <div class="bg-white border border-subtle rounded-xl p-4">
+        <div class="text-xs text-slate-500">กำไรสุทธิ</div>
+        <div class="text-2xl font-bold text-brand tabular mt-1">${fmt(profit)}</div>
+      </div>
+    </div>
+
+    <div class="bg-blue-50 border border-blue-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <div class="text-sm font-semibold text-blue-900">นำเข้าไฟล์ CSV (UTF-8 / รองรับภาษาไทย)</div>
+        <div class="text-xs text-blue-700">จำกัด 10 MB ต่อไฟล์ • กดลบไฟล์ได้ตลอดตามหลัก PDPA</div>
+      </div>
+      <button onclick="addSampleCsvRows()" class="px-3.5 py-2 rounded-lg bg-white border border-blue-200 text-xs font-medium text-brand hover:bg-blue-100">โหลดข้อมูลตัวอย่างเพิ่ม</button>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <div class="lg:col-span-2 bg-white border border-subtle rounded-xl p-5 space-y-4">
+        <div class="font-semibold text-sm">รายรับ vs รายจ่าย (4 เดือนล่าสุด)</div>
+        <div class="h-48 flex items-end justify-around gap-4 pt-4">
+          ${bars.map(b => `
+            <div class="flex flex-col items-center gap-2 flex-1">
+              <div class="flex items-end gap-1.5 h-36">
+                <div title="รายรับ ${fmt(b.rev)}" class="w-6 bg-brand rounded-t transition-all" style="height:${Math.max(8, Math.round(b.rev/maxVal*100))}%"></div>
+                <div title="รายจ่าย ${fmt(b.exp)}" class="w-6 bg-slate-300 rounded-t transition-all" style="height:${Math.max(8, Math.round(b.exp/maxVal*100))}%"></div>
+              </div>
+              <span class="text-xs font-medium text-slate-500">${b.m}</span>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="bg-white border border-subtle rounded-xl p-5 space-y-3">
+        <span class="inline-block text-xs font-medium px-2.5 py-1 rounded-full bg-blue-50 text-brand">✨ สรุปอัตโนมัติ (ภาษาไทย)</span>
+        <p class="text-sm text-slate-700 leading-relaxed">
+          เดือนนี้มียอดรายรับรวม <strong class="tabular">${fmt(income)}</strong> และมีกำไรสุทธิ <strong class="tabular">${fmt(profit)}</strong>
+          ${pending > 0 ? `<br/><br/>มียอดรอเก็บจากใบสรุปงานที่ลูกค้าอนุมัติแล้ว <strong class="text-amber-700 tabular">${fmt(pending)}</strong>` : ''}
+        </p>
+        <div class="text-xs text-slate-500 pt-2 border-t border-subtle">ไฟล์ที่อัปโหลด: ${state.uploadedFiles.length ? state.uploadedFiles.join(', ') : 'ไม่มีไฟล์'}</div>
+      </div>
+    </div>
+
+    <div class="bg-white border border-subtle rounded-xl p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <div class="font-semibold text-sm">รายการล่าสุด (ใบสรุป + ไฟล์นำเข้า)</div>
+        ${state.uploadedFiles.length ? `<button onclick="deleteUploadedFiles()" class="text-xs font-medium text-red-600 hover:underline">ลบไฟล์ที่อัปโหลด (PDPA)</button>` : ''}
+      </div>
+      <div class="space-y-2">
+        ${state.transactions.map(tx => `
+          <div class="flex items-center justify-between bg-canvas rounded-lg px-3.5 py-2.5 text-sm">
+            <div class="min-w-0">
+              <span class="font-medium">${tx.desc}</span>
+              <span class="text-xs text-slate-400 ml-2">${tx.source}</span>
+            </div>
+            <span class="font-semibold tabular shrink-0 ${tx.type==='income'?'text-green-600':tx.type==='expense'?'text-red-600':'text-amber-600'}">
+              ${tx.type==='income'?'+':tx.type==='expense'?'-':''}${fmt(tx.amount)}
+            </span>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  </div>`;
+}
+
+// =========================================================
+// Actions
+// =========================================================
+function updateField(field, val) {
+  const s = currentSummary();
+  s[field] = val;
+}
+
+function setSummaryStatus(st) {
+  currentSummary().status = st;
+  render();
+  toast(st === 'sent' ? 'อัปเดตสถานะเป็น "รอลูกค้ายืนยัน" แล้ว' : 'บันทึกฉบับร่างแล้ว');
+}
+
+function copyShareLink(token) {
+  navigator.clipboard?.writeText(`https://autowork.app/p/${token}`).catch(() => {});
+  toast('คัดลอกลิงก์ /p/' + token + ' แล้ว');
+}
+
+function applyTemplate(type) {
+  const s = currentSummary();
+  if (type === 'freelance') {
+    s.scope = '• ออกแบบ/พัฒนาชิ้นงานตามบรีฟที่ตกลง\n• ส่งมอบไฟล์จริงพร้อมใช้งาน\n• แก้ไขฟรีได้ไม่เกิน 2 รอบ';
+    s.terms = 'มัดจำ 50% เมื่อกดยืนยันงาน และ 50% เมื่อส่งมอบงาน';
+  } else {
+    s.scope = '• สินค้า/บริการแพ็กเกจ A จำนวน 1 ชุด\n• จัดส่งพร้อมแพ็กเกจจิ้งมาตรฐาน\n• รับประกันความเสียหายจากการขนส่ง';
+    s.terms = 'ชำระเต็มจำนวนก่อนจัดส่งภายใน 3 วันทำการ';
+  }
+  render();
+  toast('ใช้ Template ภาษาไทยเรียบร้อย');
+}
+
+function aiPolish() {
+  const s = currentSummary();
+  s.scope = '• ออกแบบหน้าปกและเลย์เอาต์ 8 หน้า (ขนาด A3 พร้อมพิมพ์)\n• ส่งมอบไฟล์ PDF ความละเอียดสูง และไฟล์ต้นฉบับแก้ไขได้\n• ปรับแก้ได้ฟรี 2 รอบ (เกินรอบคิดค่าบริการตามตกลง)';
+  render();
+  toast('✨ AI จัดรูปประโยคใบสรุปให้แล้ว');
+}
+
+function sendMessage(e, role) {
+  e.preventDefault();
+  const input = document.getElementById(role === 'owner' ? 'ownerChatInput' : 'clientChatInput');
+  const text = input.value.trim();
+  if (!text) return;
+  const s = currentSummary();
+  const now = new Date();
+  const time = String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0');
+  s.messages.push({
+    role,
+    author: role === 'owner' ? 'คุณเอ (เจ้าของงาน)' : s.clientName,
+    time,
+    text
+  });
+  input.value = '';
+  render();
+  toast('ส่งข้อความแล้ว (ซิงก์ทั้ง 2 ฝั่ง)');
+}
+
+function openApproveModal() {
+  const s = currentSummary();
+  document.getElementById('approveModalBody').innerHTML = `
+    <div class="font-semibold">${s.title}</div>
+    <div class="text-slate-600">กำหนดส่ง: ${s.dueLabel}</div>
+    <div class="text-lg font-bold tabular">${fmt(s.amount)}</div>
+  `;
+  document.getElementById('approveCheck').checked = false;
+  const m = document.getElementById('approveModal');
+  m.classList.remove('hidden'); m.classList.add('flex');
+}
+function closeApproveModal() {
+  const m = document.getElementById('approveModal');
+  m.classList.add('hidden'); m.classList.remove('flex');
+}
+function confirmApproval() {
+  if (!document.getElementById('approveCheck').checked) {
+    toast('กรุณาติ๊กยอมรับก่อนกดยืนยัน'); return;
+  }
+  const s = currentSummary();
+  s.status = 'approved';
+  s.messages.push({ role: 'client', author: s.clientName, time: 'เมื่อสักครู่', text: '✓ ยืนยันอนุมัติใบสรุปงานเรียบร้อยแล้ว' });
+  // Automation: create task in Planner
+  if (!state.tasks.some(t => t.summaryId === s.id && t.title.startsWith('ส่งงาน'))) {
+    state.tasks.unshift({
+      id: Date.now(), summaryId: s.id, day: 'พฤ. 7 ม.ค.',
+      title: 'ส่งงาน: ' + s.title, duration: '2 ชม.', priority: 'high', status: 'todo'
+    });
+  }
+  // Automation: add pending income in Analytics
+  if (!state.transactions.some(tx => tx.desc.includes('#' + s.id))) {
+    state.transactions.unshift({
+      id: Date.now() + 1, desc: `${s.title} • ${s.clientName}`,
+      source: `รอเก็บเงิน (#${s.id})`, type: 'pending', amount: s.amount
+    });
+  }
+  closeApproveModal();
+  render();
+  toast('🎉 อนุมัติแล้ว! สร้าง Task ใน Planner + ยอดรอเก็บใน Analytics อัตโนมัติ');
+}
+
+function openRevisionModal() {
+  const m = document.getElementById('revisionModal');
+  m.classList.remove('hidden'); m.classList.add('flex');
+}
+function closeRevisionModal() {
+  const m = document.getElementById('revisionModal');
+  m.classList.add('hidden'); m.classList.remove('flex');
+}
+function confirmRevision() {
+  const note = document.getElementById('revisionNote').value.trim() || 'ขอปรับแก้รายละเอียดเล็กน้อย';
+  const s = currentSummary();
+  s.status = 'revision';
+  s.messages.push({ role: 'client', author: s.clientName, time: 'เมื่อสักครู่', text: 'ขอปรับแก้: ' + note });
+  document.getElementById('revisionNote').value = '';
+  closeRevisionModal();
+  render();
+  toast('ส่งคำขอปรับแก้เรียบร้อยแล้ว');
+}
+
+function addUrgentTask() {
+  state.tasks.push({ id: Date.now(), summaryId: null, day: 'พ. 6 ม.ค.', title: 'งานด่วน: แก้ไฟล์ลูกค้า VIP', duration: '1 ชม.', priority: 'urgent', status: 'todo' });
+  render();
+  toast('เพิ่มงานด่วนในวัน พ. 6 ม.ค. แล้ว');
+}
+function autoReschedule() {
+  state.tasks.sort((a, b) => prioMeta[a.priority].rank - prioMeta[b.priority].rank);
+  const days = ['จ. 4 ม.ค.', 'อ. 5 ม.ค.', 'พ. 6 ม.ค.', 'พฤ. 7 ม.ค.'];
+  state.tasks.forEach((t, i) => { t.day = days[i % days.length]; });
+  render();
+  toast('⚡ จัดลำดับงานใหม่ตามความด่วนเรียบร้อยแล้ว');
+}
+function cycleTaskStatus(id) {
+  const order = ['todo', 'doing', 'done'];
+  const t = state.tasks.find(x => x.id === id);
+  if (t) {
+    t.status = order[(order.indexOf(t.status) + 1) % order.length];
+    render();
+  }
+}
+
+function addSampleCsvRows() {
+  state.uploadedFiles.push('orders-feb.csv');
+  state.transactions.unshift(
+    { id: Date.now(), desc: 'แพ็กเกจดูแลเพจ • ร้าน F', source: 'orders-feb.csv', type: 'income', amount: 9500 },
+    { id: Date.now()+1, desc: 'ค่าส่งและบรรจุภัณฑ์', source: 'orders-feb.csv', type: 'expense', amount: 1200 },
+  );
+  render();
+  toast('นำเข้า orders-feb.csv (2 รายการ) แล้ว');
+}
+function handleCsvUpload(e) {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const lines = String(reader.result || '').split(/\r?\n/).filter(Boolean);
+    let added = 0;
+    for (const line of lines.slice(1)) {
+      const [desc, type, amt] = line.split(',').map(s => (s || '').trim());
+      const num = Number(amt);
+      if (desc && !isNaN(num) && num > 0) {
+        state.transactions.unshift({ id: Date.now() + added, desc, source: file.name, type: type === 'expense' ? 'expense' : 'income', amount: num });
+        added++;
+      }
+    }
+    state.uploadedFiles.push(file.name);
+    render();
+    toast(`นำเข้า ${file.name} (${added} รายการ) แล้ว`);
+  };
+  reader.readAsText(file, 'utf-8');
+}
+function deleteUploadedFiles() {
+  const files = new Set(state.uploadedFiles);
+  state.transactions = state.transactions.filter(t => !files.has(t.source));
+  state.uploadedFiles = [];
+  render();
+  toast('ลบไฟล์ที่อัปโหลดทั้งหมดเรียบร้อย (PDPA)');
+}
+
+function render() {
+  renderNav();
+  const app = document.getElementById('app');
+  if (state.route === 'dashboard') app.innerHTML = viewDashboard();
+  else if (state.route === 'summary') app.innerHTML = viewSummary();
+  else if (state.route === 'client') app.innerHTML = viewClient();
+  else if (state.route === 'planner') app.innerHTML = viewPlanner();
+  else if (state.route === 'analytics') app.innerHTML = viewAnalytics();
+}
+
+render();
+</script>
+</body>
+</html>
